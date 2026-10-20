@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { HashRouter, BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { HospitalProvider } from './context/HospitalContext';
 import { AppLayout } from './components/layout/AppLayout';
@@ -17,9 +17,18 @@ import { BillingPage } from './pages/BillingPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { AdminSettingsPage } from './pages/AdminSettingsPage';
 
+// Use HashRouter in Electron (file:// protocol) so client-side routing works.
+// BrowserRouter is used for standard web/LAN access.
+const isElectron =
+  typeof window !== 'undefined' &&
+  (window.location.protocol === 'file:' ||
+    (window as any).electronDesktop?.isElectron === true);
+
+const Router = isElectron ? HashRouter : BrowserRouter;
+
 export const App: React.FC = () => {
   return (
-    <BrowserRouter>
+    <Router>
       <HospitalProvider>
         <AuthProvider>
           <Routes>
@@ -48,7 +57,7 @@ export const App: React.FC = () => {
           </Routes>
         </AuthProvider>
       </HospitalProvider>
-    </BrowserRouter>
+    </Router>
   );
 };
 

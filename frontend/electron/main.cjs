@@ -71,7 +71,7 @@ function checkBackendHealth(url, timeoutMs = 2000) {
 }
 
 // Poll until backend is healthy
-async function waitForBackend(url, maxAttempts = 30) {
+async function waitForBackend(url, maxAttempts = 40) {
   for (let i = 0; i < maxAttempts; i++) {
     const isHealthy = await checkBackendHealth(url);
     if (isHealthy) return true;
@@ -81,7 +81,7 @@ async function waitForBackend(url, maxAttempts = 30) {
 }
 
 // Start packaged or local Python backend
-function startStandaloneBackend() {
+function startStandaloneBackend(port) {
   const isPackaged = app.isPackaged;
   let backendExecutablePath;
 
@@ -93,16 +93,11 @@ function startStandaloneBackend() {
     backendExecutablePath = path.join(__dirname, '..', '..', 'backend', 'dist', 'jvr-backend.exe');
   }
 
-  const frontendDistPath = isPackaged
-    ? path.join(process.resourcesPath, 'frontend_dist')
-    : path.join(__dirname, '..', 'dist');
-
   const env = {
     ...process.env,
     PORT: String(port),
     HOST: '0.0.0.0', // Listen on all network interfaces for LAN sharing
     JVR_DATA_DIR: databaseDir,
-    FRONTEND_DIST_DIR: frontendDistPath
   };
 
   if (fs.existsSync(backendExecutablePath)) {
@@ -126,6 +121,17 @@ function startStandaloneBackend() {
   }
 }
 
+// Resolve the path to the bundled React index.html
+function getFrontendIndexPath() {
+  if (app.isPackaged) {
+    // In packaged app: resources/frontend_dist/index.html
+    return path.join(process.resourcesPath, 'frontend_dist', 'index.html');
+  } else {
+    // Development: ../dist/index.html (relative to electron/)
+    return path.join(__dirname, '..', 'dist', 'index.html');
+  }
+}
+
 // Create the main window
 async function createMainWindow() {
   mainWindow = new BrowserWindow({
@@ -145,39 +151,53 @@ async function createMainWindow() {
   setupAppMenu();
 
   const isStandalone = currentConfig.mode === 'standalone';
-  const targetUrl = isStandalone 
-    ? `http://127.0.0.1:${currentConfig.standalonePort || 8000}`
-    : currentConfig.clientServerUrl;
+  const port = currentConfig.standalonePort || 8000;
+  const backendUrl = `http://127.0.0.1:${port}`;
 
   if (isStandalone) {
-    // Check if backend already running
-    const alreadyRunning = await checkBackendHealth(targetUrl, 1000);
+    // Show a loading splash while backend starts
+    const alreadyRunning = await checkBackendHealth(backendUrl, 1000);
     if (!alreadyRunning) {
       mainWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(`
         <html>
           <body style="font-family: system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; background: #042f2e; color: white; margin: 0;">
             <div style="font-size: 2rem; font-weight: 800; color: #14b8a6; margin-bottom: 0.5rem;">JVR HOSPITAL</div>
             <div style="font-size: 1rem; color: #99f6e4; margin-bottom: 1.5rem;">Hospital Management System</div>
-            <div style="font-size: 0.9rem; color: #ccfbf1;">Initializing Hospital Database & Starting Local Backend Services...</div>
+            <div style="font-size: 0.9rem; color: #ccfbf1;">Initializing Hospital Database &amp; Starting Local Backend Services...</div>
             <div style="margin-top: 1.5rem; width: 40px; height: 40px; border: 4px solid #14b8a6; border-top-color: transparent; border-radius: 50%; animation: spin 1s linear infinite;"></div>
             <style>@keyframes spin { 100% { transform: rotate(360deg); } }</style>
           </body>
         </html>
       `)}`);
 
-      startStandaloneBackend();
-      const ready = await waitForBackend(targetUrl, 40);
+      startStandaloneBackend(port);
+      const ready = await waitForBackend(backendUrl, 40);
       if (!ready) {
         dialog.showErrorBox(
           'Backend Launch Timeout',
-          `Could not connect to JVR Hospital backend at ${targetUrl}. Please ensure port 8000 is not blocked.`
+          `Could not connect to JVR Hospital backend at ${backendUrl}.\n\nPlease ensure port ${port} is not blocked by firewall.`
         );
       }
     }
-  }
 
-  // Load the web application
-  mainWindow.loadURL(targetUrl);
+    // ✅ KEY FIX: Load React UI directly from disk (file://), NOT from http://127.0.0.1:8000
+    // This bypasses the backend entirely for the UI — backend only serves /api/* endpoints.
+    const indexPath = getFrontendIndexPath();
+    if (fs.existsSync(indexPath)) {
+      console.log(`Loading frontend from disk: ${indexPath}`);
+      mainWindow.loadFile(indexPath);
+    } else {
+      // Fallback: try loading from backend (legacy behavior)
+      console.warn(`Frontend index.html not found at: ${indexPath}, falling back to backend URL`);
+      mainWindow.loadURL(`${backendUrl}/`);
+    }
+  } else {
+    // Client mode: connect to central LAN server
+    // In client mode, we load the URL from the LAN server (which serves React)
+    const clientUrl = currentConfig.clientServerUrl || 'http://192.168.1.100:8000';
+    console.log(`Client mode: connecting to ${clientUrl}`);
+    mainWindow.loadURL(clientUrl);
+  }
 
   mainWindow.on('closed', () => {
     mainWindow = null;
