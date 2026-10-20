@@ -64,12 +64,20 @@ import sys
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 
+meipass = getattr(sys, "_MEIPASS", None)
+env_dist = os.getenv("FRONTEND_DIST_DIR")
+exe_dir = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else os.path.dirname(__file__)
+
 static_candidates = [
+    env_dist,
+    os.path.join(meipass, "frontend_dist") if meipass else None,
+    os.path.join(meipass, "frontend", "dist") if meipass else None,
+    os.path.join(exe_dir, "frontend_dist"),
+    os.path.join(exe_dir, "dist"),
+    os.path.join(os.path.dirname(exe_dir), "frontend_dist"),
     os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "frontend", "dist"),
-    os.path.join(os.path.dirname(sys.executable if getattr(sys, 'frozen', False) else __file__), "frontend_dist"),
-    os.path.join(os.path.dirname(sys.executable if getattr(sys, 'frozen', False) else __file__), "dist"),
 ]
-frontend_dist = next((d for d in static_candidates if os.path.exists(d) and os.path.isdir(d)), None)
+frontend_dist = next((d for d in static_candidates if d and os.path.exists(d) and os.path.isdir(d)), None)
 
 if frontend_dist:
     assets_path = os.path.join(frontend_dist, "assets")

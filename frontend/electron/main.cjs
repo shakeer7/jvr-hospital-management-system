@@ -93,12 +93,16 @@ function startStandaloneBackend() {
     backendExecutablePath = path.join(__dirname, '..', '..', 'backend', 'dist', 'jvr-backend.exe');
   }
 
-  const port = currentConfig.standalonePort || 8000;
+  const frontendDistPath = isPackaged
+    ? path.join(process.resourcesPath, 'frontend_dist')
+    : path.join(__dirname, '..', 'dist');
+
   const env = {
     ...process.env,
     PORT: String(port),
     HOST: '0.0.0.0', // Listen on all network interfaces for LAN sharing
-    JVR_DATA_DIR: databaseDir
+    JVR_DATA_DIR: databaseDir,
+    FRONTEND_DIST_DIR: frontendDistPath
   };
 
   if (fs.existsSync(backendExecutablePath)) {
