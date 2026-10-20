@@ -40,7 +40,30 @@ An enterprise-grade, modular, offline-first Hospital Management System built spe
 * **Frontend:** React 18+, TypeScript, Vite, Tailwind Utility Tokens & Vanilla CSS Design System, Lucide React Icons.
 * **Backend:** Python 3.9+, FastAPI, Pydantic v2, SQLAlchemy 2.0, Alembic, Passlib / Bcrypt, PyJWT.
 * **Database:** PostgreSQL 16 (Local Server, persistent volume).
-* **Packaging & Orchestration:** Docker Compose, Nginx Reverse Proxy, Windows PowerShell automation scripts.
+* **Packaging & Orchestration:** Windows Desktop App (.exe via Electron & PyInstaller), Docker Compose, Windows PowerShell automation scripts.
+
+---
+
+## 💻 Windows Desktop Application (.exe) & Backend Architecture
+
+The system can run as a **Native Windows Desktop Application** (`.exe`) without needing Docker, WSL, or manual terminal commands:
+
+### 1. How the Backend is Handled in the Windows App:
+* **All-in-One Standalone Mode (Default):**
+  * When you double-click `JVR Hospital.exe`, the desktop app automatically starts the packaged Python FastAPI backend (`jvr-backend.exe`) in the background.
+  * The hospital database is stored securely in Windows user data (`%APPDATA%\JVRHospital\hospital_data\jvr_hospital.db`).
+  * The desktop application opens directly into JVR Hospital.
+  * When you close the app, the background Python server is terminated cleanly.
+* **LAN Client Mode (For Other Hospital Workstations):**
+  * Doctors, nurses, lab technicians, and pharmacists on other computers on the hospital LAN can also install the same `.exe`.
+  * From the top menu, select **Hospital Server -> Server Connection Settings** and switch to **Client Mode**, typing the Main Server PC's IP address (e.g. `http://192.168.1.50:8000`).
+  * The client app connects directly to the central hospital server and database.
+
+### 2. Downloading the `.exe` from GitHub Releases:
+1. Go to the [GitHub Repository Releases](https://github.com/shakeer7/jvr-hospital-management-system/releases).
+2. Download either:
+   * **`JVR-Hospital-nsis-1.0.0.exe`**: Standard Windows Installer (creates Start Menu & Desktop shortcuts).
+   * **`JVR-Hospital-portable-1.0.0.exe`**: Portable single `.exe` (run directly from a USB stick or Desktop).
 
 ---
 
@@ -78,6 +101,7 @@ jvr-hospital-management-system/
 ---
 
 ## 📖 Documentation Index
+* [Client New PC / Laptop Setup Guide (Recommended)](docs/CLIENT_NEW_PC_SETUP_GUIDE.md)
 * [Implementation Plan](docs/IMPLEMENTATION_PLAN.md)
 * [System Architecture](docs/ARCHITECTURE.md)
 * [Database Design & ER Schema](docs/DATABASE_DESIGN.md)

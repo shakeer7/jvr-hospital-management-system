@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import api from '../api/client';
 import { useHospital } from '../context/HospitalContext';
-import { Settings, Users, ShieldCheck, Database, History, UserPlus, Key, HardDrive, Download, AlertTriangle } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { Settings, Users, ShieldCheck, Database, History, UserPlus, Key, HardDrive, Download, AlertTriangle, LogIn } from 'lucide-react';
 
 export const AdminSettingsPage: React.FC = () => {
   const { settings, refreshSettings } = useHospital();
+  const { user, isAdmin, logout } = useAuth();
   const [activeTab, setActiveTab] = useState<'users' | 'profile' | 'backups' | 'audit'>('users');
   const [users, setUsers] = useState<any[]>([]);
   const [roles, setRoles] = useState<any[]>([]);
@@ -35,6 +37,10 @@ export const AdminSettingsPage: React.FC = () => {
   });
 
   const fetchData = async () => {
+    if (!isAdmin) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const [usersRes, rolesRes, bkpRes, auditRes] = await Promise.all([
@@ -67,15 +73,39 @@ export const AdminSettingsPage: React.FC = () => {
 
   useEffect(() => {
     fetchData();
-  }, []);
+  }, [isAdmin]);
 
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     setUserError('');
-    if (!newUser.username || !newUser.password || !newUser.role_id) return;
+    if (!newUser.username.trim()) {
+      setUserError('Username is required (at least 3 characters).');
+      return;
+    }
+    if (!newUser.full_name.trim()) {
+      setUserError('Full Name is required.');
+      return;
+    }
+    if (!newUser.password || newUser.password.length < 6) {
+      setUserError('Password must be at least 6 characters.');
+      return;
+    }
+    if (!newUser.role_id) {
+      setUserError('Please select a staff role from the dropdown.');
+      return;
+    }
 
     try {
-      await api.post('/admin/users', newUser);
+      const payload: any = {
+        username: newUser.username.trim(),
+        full_name: newUser.full_name.trim(),
+        password: newUser.password,
+        role_id: newUser.role_id
+      };
+      if (newUser.email?.trim()) payload.email = newUser.email.trim();
+      if (newUser.phone?.trim()) payload.phone = newUser.phone.trim();
+
+      await api.post('/admin/users', payload);
       setIsAddUserOpen(false);
       setNewUser({
         username: '',
@@ -87,7 +117,13 @@ export const AdminSettingsPage: React.FC = () => {
       });
       fetchData();
     } catch (err: any) {
-      setUserError(err.response?.data?.detail || 'Failed to create user account.');
+      const detail = err.response?.data?.detail;
+      const msg = typeof detail === 'string'
+        ? detail
+        : Array.isArray(detail)
+          ? detail.map((d: any) => d.msg || JSON.stringify(d)).join(', ')
+          : 'Failed to create user account.';
+      setUserError(msg);
     }
   };
 
@@ -120,6 +156,39 @@ export const AdminSettingsPage: React.FC = () => {
       alert(err.response?.data?.detail || 'Failed to save settings.');
     }
   };
+
+  if (!isAdmin) {
+    return (
+      <div className="card" style={{ padding: '2.5rem', textAlign: 'center', maxWidth: '620px', margin: '3rem auto' }}>
+        <div style={{
+          width: '64px',
+          height: '64px',
+          borderRadius: '50%',
+          backgroundColor: '#fee2e2',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          margin: '0 auto 1.25rem auto'
+        }}>
+          <ShieldCheck size={36} color="#dc2626" />
+        </div>
+        <h2 style={{ fontSize: '1.4rem', color: '#0f172a', marginBottom: '0.5rem' }}>
+          Administrator Privileges Required
+        </h2>
+        <p style={{ color: '#64748b', fontSize: '0.95rem', marginBottom: '1.5rem', lineHeight: '1.6' }}>
+          You are currently signed in as <strong>{user?.full_name || user?.username}</strong> with role <strong>{user?.role}</strong>.<br />
+          Under hospital governance and DPDP regulations, only the <strong>Administrator</strong> can add or manage staff accounts, role permissions, and disaster recovery backups.
+        </p>
+        <button
+          className="btn btn-primary"
+          onClick={() => logout()}
+          style={{ padding: '0.65rem 1.75rem', fontSize: '0.95rem' }}
+        >
+          <LogIn size={18} /> Switch to Administrator Account
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>

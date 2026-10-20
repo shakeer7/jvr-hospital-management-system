@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import api from '../api/client';
-import { BedDouble, UserPlus, ArrowRightLeft, LogOut, CheckCircle2, AlertCircle } from 'lucide-react';
+import { useHospital } from '../context/HospitalContext';
+import { BedDouble, UserPlus, ArrowRightLeft, LogOut, CheckCircle2, AlertCircle, Printer } from 'lucide-react';
 
 export const IpdPage: React.FC = () => {
+  const { settings } = useHospital();
   const [wards, setWards] = useState<any[]>([]);
   const [admissions, setAdmissions] = useState<any[]>([]);
   const [patients, setPatients] = useState<any[]>([]);
@@ -16,6 +18,10 @@ export const IpdPage: React.FC = () => {
   const [selectedPatientId, setSelectedPatientId] = useState<string>('');
   const [admissionNotes, setAdmissionNotes] = useState<string>('');
   const [admitError, setAdmitError] = useState<string>('');
+
+  // Print Admission Slip Modal
+  const [isPrintAdmissionOpen, setIsPrintAdmissionOpen] = useState<boolean>(false);
+  const [printAdmissionData, setPrintAdmissionData] = useState<any | null>(null);
 
   // Transfer Modal
   const [isTransferOpen, setIsTransferOpen] = useState<boolean>(false);
@@ -57,17 +63,34 @@ export const IpdPage: React.FC = () => {
     if (!selectedPatientId || !targetBed) return;
 
     try {
-      await api.post('/ipd/admit', {
+      const res = await api.post('/ipd/admit', {
         patient_id: selectedPatientId,
         ward_id: targetWardId,
         bed_id: targetBed.id,
         admission_notes: admissionNotes
       });
       setIsAdmitOpen(false);
+      const wardObj = wards.find(w => w.id === targetWardId);
+      const pt = patients.find(p => p.id === selectedPatientId);
+
       setTargetBed(null);
       setSelectedPatientId('');
       setAdmissionNotes('');
       fetchIPD();
+
+      // Immediately open printable Inpatient Admission Slip
+      setPrintAdmissionData({
+        ...res.data,
+        ward_name: wardObj?.name || res.data.ward_name || 'Inpatient Ward',
+        patient_name: pt ? `${pt.first_name} ${pt.last_name}` : res.data.patient_name,
+        uhid: pt?.uhid || res.data.uhid,
+        gender: pt?.gender || res.data.gender,
+        age: pt?.age_years || res.data.age,
+        phone: pt?.phone || res.data.phone,
+        notes: admissionNotes,
+        admission_date: res.data.admission_date || new Date().toISOString()
+      });
+      setIsPrintAdmissionOpen(true);
     } catch (err: any) {
       setAdmitError(err.response?.data?.detail || 'Failed to admit patient to bed.');
     }
@@ -303,16 +326,36 @@ export const IpdPage: React.FC = () => {
                     <td><strong>{adm.bed_number}</strong></td>
                     <td>{new Date(adm.admission_date).toLocaleString('en-IN')}</td>
                     <td>
-                      <button
-                        className="btn btn-secondary btn-sm"
-                        style={{ color: '#dc2626' }}
-                        onClick={() => {
-                          setDischargeAdmission({ id: adm.id, patientName: adm.patient_name, bedNumber: adm.bed_number });
-                          setIsDischargeOpen(true);
-                        }}
-                      >
-                        <LogOut size={13} /> Discharge
-                      </button>
+                      <div style={{ display: 'flex', gap: '0.4rem' }}>
+                        <button
+                          className="btn btn-secondary btn-sm"
+                          title="Print Inpatient Admission Slip"
+                          onClick={() => {
+                            setPrintAdmissionData({
+                              admission_number: adm.admission_number,
+                              uhid: adm.uhid,
+                              patient_name: adm.patient_name,
+                              ward_name: adm.ward_name,
+                              bed_number: adm.bed_number,
+                              admission_date: adm.admission_date,
+                              notes: adm.admission_notes || ''
+                            });
+                            setIsPrintAdmissionOpen(true);
+                          }}
+                        >
+                          <Printer size={13} /> Print Slip
+                        </button>
+                        <button
+                          className="btn btn-secondary btn-sm"
+                          style={{ color: '#dc2626' }}
+                          onClick={() => {
+                            setDischargeAdmission({ id: adm.id, patientName: adm.patient_name, bedNumber: adm.bed_number });
+                            setIsDischargeOpen(true);
+                          }}
+                        >
+                          <LogOut size={13} /> Discharge
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -471,6 +514,168 @@ export const IpdPage: React.FC = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Printable Inpatient Admission Slip Modal */}
+      {isPrintAdmissionOpen && printAdmissionData && (
+        <div className="modal-overlay print-modal">
+          <div className="modal-content" style={{ maxWidth: '520px' }}>
+            <div className="no-print" style={{ padding: '1rem 1.25rem', borderBottom: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <Printer size={20} color="#0d9488" />
+                <h3 style={{ margin: 0, fontSize: '1.1rem' }}>Inpatient Admission Slip</h3>
+              </div>
+              <button className="btn btn-secondary btn-sm" onClick={() => setIsPrintAdmissionOpen(false)}>✕</button>
+            </div>
+
+            {/* Slip Paper Container */}
+            <div style={{ padding: '1.25rem' }}>
+              <div className="printable-slip" style={{
+                border: '2px dashed #0d9488',
+                borderRadius: '8px',
+                padding: '1.25rem',
+                backgroundColor: '#ffffff',
+                fontFamily: 'system-ui, -apple-system, sans-serif'
+              }}>
+                {/* Hospital Header */}
+                <div style={{ textAlign: 'center', borderBottom: '2px solid #0f172a', paddingBottom: '0.75rem', marginBottom: '1rem' }}>
+                  <div style={{ fontSize: '1.35rem', fontWeight: 800, color: '#0f172a', letterSpacing: '0.02em', textTransform: 'uppercase' }}>
+                    {settings?.hospital_name || 'JVR HOSPITAL'}
+                  </div>
+                  <div style={{ fontSize: '0.8rem', color: '#475569', marginTop: '0.15rem' }}>
+                    Inpatient Department (IPD) Admission Record
+                  </div>
+                  <div style={{ fontSize: '0.75rem', color: '#64748b' }}>
+                    Emergency Helpline: +91 80 2345 9999 • Ph: +91 80 2345 6789
+                  </div>
+                  <div style={{
+                    display: 'inline-block',
+                    marginTop: '0.5rem',
+                    padding: '0.2rem 0.75rem',
+                    backgroundColor: '#0f172a',
+                    color: '#ffffff',
+                    fontWeight: 700,
+                    fontSize: '0.8rem',
+                    borderRadius: '4px',
+                    letterSpacing: '0.05em'
+                  }}>
+                    INPATIENT ADMISSION SLIP
+                  </div>
+                </div>
+
+                {/* Admission & Bed Box */}
+                <div style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  backgroundColor: '#f0fdfa',
+                  border: '1px solid #ccfbf1',
+                  borderRadius: '6px',
+                  padding: '0.75rem 1rem',
+                  marginBottom: '1rem'
+                }}>
+                  <div>
+                    <div style={{ fontSize: '0.75rem', color: '#0f766e', textTransform: 'uppercase', fontWeight: 700 }}>Assigned Bed</div>
+                    <div style={{ fontSize: '1.6rem', fontWeight: 900, color: '#0d9488', lineHeight: 1.1 }}>
+                      {printAdmissionData.bed_number}
+                    </div>
+                    <div style={{ fontSize: '0.8rem', color: '#334155', fontWeight: 600 }}>
+                      {printAdmissionData.ward_name}
+                    </div>
+                  </div>
+                  <div style={{ textAlign: 'right' }}>
+                    <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Admission #</div>
+                    <div style={{ fontSize: '0.95rem', fontWeight: 800, color: '#0f172a' }}>
+                      {printAdmissionData.admission_number}
+                    </div>
+                    <div style={{ fontSize: '0.8rem', color: '#64748b', marginTop: '0.2rem' }}>
+                      {new Date(printAdmissionData.admission_date || Date.now()).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Patient Information Table */}
+                <table style={{ width: '100%', fontSize: '0.85rem', marginBottom: '1rem', borderCollapse: 'collapse' }}>
+                  <tbody>
+                    <tr style={{ borderBottom: '1px solid #e2e8f0' }}>
+                      <td style={{ padding: '0.4rem 0', color: '#64748b', width: '38%' }}>Patient UHID:</td>
+                      <td style={{ padding: '0.4rem 0', fontWeight: 700, color: '#0f172a' }}>{printAdmissionData.uhid}</td>
+                    </tr>
+                    <tr style={{ borderBottom: '1px solid #e2e8f0' }}>
+                      <td style={{ padding: '0.4rem 0', color: '#64748b' }}>Patient Name:</td>
+                      <td style={{ padding: '0.4rem 0', fontWeight: 700, color: '#0f172a' }}>{printAdmissionData.patient_name}</td>
+                    </tr>
+                    {(printAdmissionData.gender || printAdmissionData.age) && (
+                      <tr style={{ borderBottom: '1px solid #e2e8f0' }}>
+                        <td style={{ padding: '0.4rem 0', color: '#64748b' }}>Gender / Age:</td>
+                        <td style={{ padding: '0.4rem 0', color: '#0f172a' }}>
+                          {printAdmissionData.gender || '-'} / {printAdmissionData.age ? `${printAdmissionData.age} Yrs` : '-'}
+                        </td>
+                      </tr>
+                    )}
+                    {printAdmissionData.phone && (
+                      <tr style={{ borderBottom: '1px solid #e2e8f0' }}>
+                        <td style={{ padding: '0.4rem 0', color: '#64748b' }}>Contact Phone:</td>
+                        <td style={{ padding: '0.4rem 0', color: '#0f172a' }}>{printAdmissionData.phone}</td>
+                      </tr>
+                    )}
+                    <tr style={{ borderBottom: '1px solid #e2e8f0' }}>
+                      <td style={{ padding: '0.4rem 0', color: '#64748b' }}>Admission Status:</td>
+                      <td style={{ padding: '0.4rem 0', fontWeight: 700, color: '#166534' }}>ADMITTED (ACTIVE)</td>
+                    </tr>
+                    {printAdmissionData.notes && (
+                      <tr style={{ borderBottom: '1px solid #e2e8f0' }}>
+                        <td style={{ padding: '0.4rem 0', color: '#64748b' }}>Admission Notes:</td>
+                        <td style={{ padding: '0.4rem 0', color: '#334155' }}>{printAdmissionData.notes}</td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+
+                {/* Ward & Nursing Notice */}
+                <div style={{
+                  backgroundColor: '#f8fafc',
+                  border: '1px dashed #cbd5e1',
+                  borderRadius: '6px',
+                  padding: '0.65rem 0.85rem',
+                  fontSize: '0.75rem',
+                  color: '#475569',
+                  marginBottom: '1rem',
+                  lineHeight: '1.4'
+                }}>
+                  <strong>Inpatient Instructions:</strong><br />
+                  • Please accompany the patient to <strong>{printAdmissionData.ward_name}</strong>, Bed <strong>{printAdmissionData.bed_number}</strong>.<br />
+                  • The duty nursing officer will conduct initial vital signs recording upon arrival.<br />
+                  • Keep this admission slip in the patient bedside medical chart file.
+                </div>
+
+                {/* Footer */}
+                <div style={{ textAlign: 'center', fontSize: '0.7rem', color: '#94a3b8', borderTop: '1px solid #e2e8f0', paddingTop: '0.5rem' }}>
+                  Printed on-premise • JVR Hospital Information System • Bed Allocation Record
+                </div>
+              </div>
+
+              {/* Action Buttons (Hidden when printing) */}
+              <div className="no-print" style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '1.25rem' }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setIsPrintAdmissionOpen(false)}
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => window.print()}
+                  style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
+                >
+                  <Printer size={18} /> Print Admission Slip Now
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

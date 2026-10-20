@@ -182,12 +182,20 @@ def admit_patient(
     db.commit()
     log_audit(db, "IPD_PATIENT_ADMITTED", "ADMISSION", admission.id, {"admission_number": adm_number, "bed": bed.bed_number}, user=current_user)
 
+    ward = db.query(Ward).filter(Ward.id == payload.ward_id).first()
     return {
         "success": True,
         "admission_id": admission.id,
         "admission_number": adm_number,
         "bed_number": bed.bed_number,
-        "patient_name": f"{patient.first_name} {patient.last_name}"
+        "ward_name": ward.name if ward else "Inpatient Ward",
+        "patient_name": f"{patient.first_name} {patient.last_name}",
+        "uhid": patient.uhid,
+        "gender": patient.gender,
+        "age": patient.age_years,
+        "phone": patient.phone,
+        "admission_date": now.isoformat(),
+        "notes": payload.admission_notes
     }
 
 @router.post("/admissions/{admission_id}/transfer")

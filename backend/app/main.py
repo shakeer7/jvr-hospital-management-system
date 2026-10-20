@@ -58,11 +58,37 @@ app.include_router(lab.router)
 app.include_router(billing.router)
 app.include_router(reports.router)
 
-@app.get("/")
-def root():
-    return {
-        "hospital": settings.HOSPITAL_NAME,
-        "application": "JVR Hospital Management System",
-        "status": "ONLINE",
-        "api_docs": "/api/docs"
-    }
+# Serve Single Page Application (SPA) if frontend/dist exists
+import os
+import sys
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
+
+static_candidates = [
+    os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "frontend", "dist"),
+    os.path.join(os.path.dirname(sys.executable if getattr(sys, 'frozen', False) else __file__), "frontend_dist"),
+    os.path.join(os.path.dirname(sys.executable if getattr(sys, 'frozen', False) else __file__), "dist"),
+]
+frontend_dist = next((d for d in static_candidates if os.path.exists(d) and os.path.isdir(d)), None)
+
+if frontend_dist:
+    assets_path = os.path.join(frontend_dist, "assets")
+    if os.path.exists(assets_path):
+        app.mount("/assets", StaticFiles(directory=assets_path), name="frontend_assets")
+
+    @app.get("/{full_path:path}")
+    async def serve_spa_frontend(full_path: str):
+        target = os.path.join(frontend_dist, full_path)
+        if full_path and os.path.isfile(target):
+            return FileResponse(target)
+        return FileResponse(os.path.join(frontend_dist, "index.html"))
+else:
+    @app.get("/")
+    def root():
+        return {
+            "hospital": settings.HOSPITAL_NAME,
+            "application": "JVR Hospital Management System",
+            "status": "ONLINE",
+            "api_docs": "/api/docs"
+        }
+

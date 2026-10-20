@@ -9,6 +9,8 @@ from backend.app.models.patient import Patient, PatientEncounter, Appointment
 from backend.app.models.clinical import OPDVisit, ClinicalNote
 from backend.app.models.user import User
 from backend.app.models.hospital import Department
+from backend.app.models.billing import Invoice, InvoiceItem, Payment
+from backend.app.routers.billing import generate_invoice_number, generate_receipt_number
 from backend.app.schemas.patient import AppointmentCreate, AppointmentOut
 from backend.app.schemas.encounter import OPDVisitCreate, OPDConsultationUpdate
 from backend.app.utils.audit import log_audit
@@ -104,6 +106,12 @@ def get_opd_queue(
     records = query.order_by(OPDVisit.token_number.asc()).all()
     queue_list = []
     for visit, enc, patient in records:
+        inv = db.query(Invoice).filter(Invoice.encounter_id == enc.id).first()
+        rcp = None
+        pmt_method = "CASH"
+        if inv and inv.payments:
+            rcp = inv.payments[0].receipt_number
+            pmt_method = inv.payments[0].payment_method
         queue_list.append({
             "visit_id": visit.id,
             "encounter_id": enc.id,
@@ -112,13 +120,17 @@ def get_opd_queue(
             "name": f"{patient.first_name} {patient.last_name}",
             "gender": patient.gender,
             "age": patient.age_years,
+            "phone": patient.phone or "",
             "token_number": visit.token_number,
             "queue_status": visit.queue_status,
             "consultation_fee": float(visit.consultation_fee),
             "symptoms": visit.symptoms,
             "diagnosis": visit.diagnosis,
             "treatment_plan": visit.treatment_plan,
-            "start_time": enc.start_time
+            "start_time": enc.start_time,
+            "invoice_number": inv.invoice_number if inv else None,
+            "receipt_number": rcp,
+            "payment_method": pmt_method
         })
     return queue_list
 
@@ -163,16 +175,75 @@ def register_opd_visit(
         symptoms=payload.symptoms
     )
     db.add(opd_visit)
+
+    # Auto-generate Official Invoice & Payment for the consultation
+    fee = float(payload.consultation_fee or 0)
+    invoice_number = None
+    receipt_number = None
+    if fee > 0:
+        inv_num = generate_invoice_number(db)
+        invoice = Invoice(
+            invoice_number=inv_num,
+            patient_id=patient.id,
+            encounter_id=encounter.id,
+            subtotal_amount=fee,
+            discount_amount=0.0,
+            tax_amount=0.0,
+            net_total=fee,
+            paid_amount=fee,
+            balance_amount=0.0,
+            status="PAID",
+            created_by=current_user.id
+        )
+        db.add(invoice)
+        db.flush()
+
+        line = InvoiceItem(
+            invoice_id=invoice.id,
+            item_type="SERVICE",
+            item_description="General OPD Consultation & Registration Fee",
+            unit_price=fee,
+            quantity=1,
+            total_price=fee
+        )
+        db.add(line)
+
+        rcp_num = generate_receipt_number(db)
+        pmt = Payment(
+            receipt_number=rcp_num,
+            invoice_id=invoice.id,
+            patient_id=patient.id,
+            amount_paid=fee,
+            payment_method=payload.payment_method or "CASH",
+            payment_reference=payload.payment_reference,
+            received_by=current_user.id,
+            payment_date=datetime.now(timezone.utc),
+            notes="OPD Walk-in Registration Consultation Fee"
+        )
+        db.add(pmt)
+        invoice_number = inv_num
+        receipt_number = rcp_num
+
     db.commit()
 
-    log_audit(db, "OPD_VISIT_REGISTERED", "OPD_VISIT", opd_visit.id, {"token": next_token, "uhid": patient.uhid}, user=current_user)
+    log_audit(db, "OPD_VISIT_REGISTERED", "OPD_VISIT", opd_visit.id, {"token": next_token, "uhid": patient.uhid, "invoice": invoice_number}, user=current_user)
     return {
         "visit_id": opd_visit.id,
         "encounter_id": encounter.id,
         "token_number": next_token,
         "queue_status": "WAITING",
         "patient_name": f"{patient.first_name} {patient.last_name}",
-        "uhid": patient.uhid
+        "uhid": patient.uhid,
+        "gender": patient.gender,
+        "age": patient.age_years,
+        "phone": patient.phone,
+        "consultation_fee": fee,
+        "symptoms": payload.symptoms,
+        "invoice_number": invoice_number,
+        "receipt_number": receipt_number,
+        "payment_method": payload.payment_method or "CASH",
+        "payment_reference": payload.payment_reference or "",
+        "start_time": encounter.start_time.isoformat()
     }
 
 @router.put("/visits/{visit_id}/consultation")

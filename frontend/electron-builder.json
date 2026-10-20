@@ -1,0 +1,40 @@
+{
+  "appId": "com.jvrhospital.hms",
+  "productName": "JVR Hospital Management System",
+  "artifactName": "JVR-Hospital-${target}-${version}.${ext}",
+  "directories": {
+    "output": "dist-electron"
+  },
+  "files": [
+    "dist/**/*",
+    "electron/**/*"
+  ],
+  "extraResources": [
+    {
+      "from": "../backend/dist/jvr-backend.exe",
+      "to": "jvr-backend.exe",
+      "filter": ["*"]
+    }
+  ],
+  "win": {
+    "target": [
+      {
+        "target": "nsis",
+        "arch": ["x64"]
+      },
+      {
+        "target": "portable",
+        "arch": ["x64"]
+      }
+    ],
+    "icon": "public/favicon.ico"
+  },
+  "nsis": {
+    "oneClick": false,
+    "perMachine": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "JVR Hospital HMS"
+  }
+}

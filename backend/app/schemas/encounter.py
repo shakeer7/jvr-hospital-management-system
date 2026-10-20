@@ -8,6 +8,8 @@ class OPDVisitCreate(BaseModel):
     doctor_id: Optional[str] = None
     consultation_fee: float = 300.00
     symptoms: Optional[str] = None
+    payment_method: Optional[str] = "CASH"
+    payment_reference: Optional[str] = None
 
 class OPDConsultationUpdate(BaseModel):
     symptoms: Optional[str] = None
