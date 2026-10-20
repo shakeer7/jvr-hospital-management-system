@@ -1,0 +1,59 @@
+name: Package & Release Build
+
+on:
+  push:
+    tags:
+      - 'v*'
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  docker-build-verification:
+    name: Verify Docker Container Builds
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout Source Code
+      uses: actions/checkout@v4
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v3
+
+    - name: Validate Docker Compose Configuration
+      run: |
+        docker compose config
+
+    - name: Build Backend Docker Image
+      run: |
+        docker build -t jvr-hospital-backend:latest -f deployment/docker/backend.Dockerfile .
+
+    - name: Build Frontend Docker Image
+      run: |
+        docker build -t jvr-hospital-frontend:latest -f deployment/docker/frontend.Dockerfile .
+
+  package-deployment-archive:
+    name: Package On-Premise Deployment Bundle
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout Source Code
+      uses: actions/checkout@v4
+
+    - name: Prepare Deployment Release Package
+      run: |
+        mkdir -p release-bundle/jvr-hospital-management-system
+        cp docker-compose.yml release-bundle/jvr-hospital-management-system/
+        cp .env.example release-bundle/jvr-hospital-management-system/
+        cp README.md release-bundle/jvr-hospital-management-system/
+        cp LICENSE release-bundle/jvr-hospital-management-system/
+        cp -r deployment release-bundle/jvr-hospital-management-system/
+        cp -r docs release-bundle/jvr-hospital-management-system/
+        cd release-bundle && zip -r ../jvr-hospital-onpremise-package.zip .
+
+    - name: Upload Deployment Artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: jvr-hospital-onpremise-package
+        path: jvr-hospital-onpremise-package.zip
+        retention-days: 30
