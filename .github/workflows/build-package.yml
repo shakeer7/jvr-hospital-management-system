@@ -1,17 +1,24 @@
-name: Package & Release Build
+name: Build, Package & Publish to GitHub
 
 on:
   push:
-    tags:
-      - 'v*'
     branches:
       - main
+    tags:
+      - 'v*'
   workflow_dispatch:
 
+permissions:
+  contents: write
+  packages: write
+
 jobs:
-  docker-build-verification:
-    name: Verify Docker Container Builds
+  docker-publish-ghcr:
+    name: Build & Publish Docker Images to GitHub Packages (GHCR)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
 
     steps:
     - name: Checkout Source Code
@@ -20,21 +27,43 @@ jobs:
     - name: Set up Docker Buildx
       uses: docker/setup-buildx-action@v3
 
-    - name: Validate Docker Compose Configuration
-      run: |
-        docker compose config
+    - name: Log in to GitHub Container Registry
+      uses: docker/login-action@v3
+      with:
+        registry: ghcr.io
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
 
-    - name: Build Backend Docker Image
+    - name: Downcase Repository Owner for Docker Tagging
+      id: repo_owner
       run: |
-        docker build -t jvr-hospital-backend:latest -f deployment/docker/backend.Dockerfile .
+        echo "OWNER_LOWER=$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')" >> $GITHUB_ENV
 
-    - name: Build Frontend Docker Image
-      run: |
-        docker build -t jvr-hospital-frontend:latest -f deployment/docker/frontend.Dockerfile .
+    - name: Build & Push Backend Docker Image to GHCR
+      uses: docker/build-push-action@v5
+      with:
+        context: .
+        file: deployment/docker/backend.Dockerfile
+        push: true
+        tags: |
+          ghcr.io/${{ env.OWNER_LOWER }}/jvr-hospital-backend:latest
+          ghcr.io/${{ env.OWNER_LOWER }}/jvr-hospital-backend:${{ github.ref_name }}
 
-  package-deployment-archive:
-    name: Package On-Premise Deployment Bundle
+    - name: Build & Push Frontend Docker Image to GHCR
+      uses: docker/build-push-action@v5
+      with:
+        context: .
+        file: deployment/docker/frontend.Dockerfile
+        push: true
+        tags: |
+          ghcr.io/${{ env.OWNER_LOWER }}/jvr-hospital-frontend:latest
+          ghcr.io/${{ env.OWNER_LOWER }}/jvr-hospital-frontend:${{ github.ref_name }}
+
+  package-release-bundle:
+    name: Package & Publish On-Premise Release Bundle
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
     - name: Checkout Source Code
@@ -51,9 +80,42 @@ jobs:
         cp -r docs release-bundle/jvr-hospital-management-system/
         cd release-bundle && zip -r ../jvr-hospital-onpremise-package.zip .
 
-    - name: Upload Deployment Artifact
+    - name: Upload Build Artifact
       uses: actions/upload-artifact@v4
       with:
         name: jvr-hospital-onpremise-package
         path: jvr-hospital-onpremise-package.zip
         retention-days: 30
+
+    - name: Create or Update GitHub Release
+      uses: softprops/action-gh-release@v2
+      if: startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/main'
+      with:
+        tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v1.0.0' }}
+        name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'JVR Hospital HMS v1.0.0 Release' }}
+        body: |
+          ## JVR Hospital Management System (HMS) - Production Release
+          
+          Enterprise-grade, offline-first hospital information system for **JVR Hospital** (India).
+          
+          ### Included in this package:
+          - Full 12 clinical & operational modules (OPD, 25-bed IPD, Emergency Triage, Pharmacy FEFO, Lab Diagnostics, Billing with INR ₹ & UPI/Cash/Card receipts)
+          - Docker Compose stack (`backend`, `frontend`, `postgres`)
+          - Windows PowerShell automation scripts (`install-hms.ps1`, `start-hms.ps1`, `backup-hms.ps1`, `restore-hms.ps1`, `healthcheck.ps1`)
+          - Pre-configured for Indian currency (₹), Asia/Kolkata timezone, and hospital LAN deployment
+          - Complete documentation suite (Admin Guide, User Guide, Architecture, Backup & Restore)
+          
+          ### Docker Images Published to GitHub Packages (GHCR):
+          - `ghcr.io/${{ github.repository_owner }}/jvr-hospital-backend:latest`
+          - `ghcr.io/${{ github.repository_owner }}/jvr-hospital-frontend:latest`
+          
+          ### Quick Start:
+          1. Download and extract `jvr-hospital-onpremise-package.zip`
+          2. Run `docker compose up -d` or run `.\deployment\scripts\install-hms.ps1`
+          3. Open `http://localhost`
+        files: |
+          jvr-hospital-onpremise-package.zip
+        draft: false
+        prerelease: false
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

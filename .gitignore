@@ -16,6 +16,7 @@ storage/uploads/
 *.sqlite
 *.sqlite3
 *.db
+*.zip
 
 # Python
 __pycache__/
