@@ -1,5 +1,10 @@
-{
   "name": "jvr-hospital-management-system",
+  "description": "JVR Hospital Management System Desktop Application",
+  "author": "JVR Hospital",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/shakeer7/jvr-hospital-management-system.git"
+  },
   "private": true,
   "version": "1.0.0",
   "type": "module",

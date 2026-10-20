@@ -1,6 +1,7 @@
 {
   "appId": "com.jvrhospital.hms",
   "productName": "JVR Hospital Management System",
+  "publish": null,
   "artifactName": "JVR-Hospital-${target}-${version}.${ext}",
   "directories": {
     "output": "dist-electron"

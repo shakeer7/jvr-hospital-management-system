@@ -34,13 +34,10 @@ class Settings(BaseSettings):
         return v
 
     # Database
-    DATABASE_URL: str = (
-        os.getenv("DATABASE_URL")
-        or (
-            f"sqlite:///{os.path.join(os.getenv('JVR_DATA_DIR'), 'jvr_hospital.db').replace('\\', '/')}"
-            if os.getenv("JVR_DATA_DIR")
-            else "sqlite:///./jvr_hospital.db"
-        )
+    DATABASE_URL: str = os.getenv("DATABASE_URL") or (
+        "sqlite:///" + os.path.join(os.getenv("JVR_DATA_DIR"), "jvr_hospital.db").replace("\\", "/")
+        if os.getenv("JVR_DATA_DIR")
+        else "sqlite:///./jvr_hospital.db"
     )
     
     # Security
